@@ -3,10 +3,11 @@ import gtts
 import speech_recognition as sr
 from playsound import playsound
 import pyaudio
-import pygame 
+import pygame
 import uuid
 import io
 from tempfile import NamedTemporaryFile
+from database import JarvisDatabase
 
 # Replace with your OpenAI API key
 openai.api_key = "your-OpenAI-API-key"
@@ -25,7 +26,8 @@ def generate_response(prompt):
     )
 
     message = completions.choices[0].message["content"].strip()
-    return message
+    tokens_used = completions.usage.total_tokens if hasattr(completions, 'usage') else 0
+    return message, tokens_used
 
 import os
 
@@ -83,31 +85,52 @@ def recognize_speech_from_mic(recognizer, microphone):
         print(f"Could not request results from Google Speech Recognition service; {e}")
 
 def main():
+    # Initialize database and create session
+    db = JarvisDatabase("jarvis_memory.db")
+    session_id = db.create_session(language='en', interface_type='cli')
+
     recognizer = sr.Recognizer()
     microphone = sr.Microphone()
 
     print("Welcome to the Voice-Enabled Chatbot")
-    history = []
+    total_conversations = db.get_total_conversations()
+    if total_conversations > 0:
+        print(f"(Loaded {total_conversations} previous conversations from memory)")
 
-    while True:
-        user_input = recognize_speech_from_mic(recognizer, microphone)
-        if user_input is None:
-            continue
+    try:
+        while True:
+            user_input = recognize_speech_from_mic(recognizer, microphone)
+            if user_input is None:
+                continue
 
-        print(f"You: {user_input}")
-        history.append(f"User: {user_input}")
+            print(f"You: {user_input}")
 
-        if user_input.lower() in ["quit", "exit", "bye"]:
-            break
+            # Save user message to database
+            db.add_message(session_id, 'user', user_input)
 
-        prompt = "\n".join(history) + "\nAI:"
-        response = generate_response(prompt)
-        history.append(f"AI: {response}")
+            if user_input.lower() in ["quit", "exit", "bye"]:
+                break
 
-        print(f"AI: {response}")
+            # Get conversation history from database
+            history = db.get_recent_history(session_id, max_messages=20)
+            prompt = "\n".join(history) + "\nAI:"
 
-        # Convert response to speech
-        online_tts(response)
+            # Generate response
+            response, tokens_used = generate_response(prompt)
+
+            # Save AI response to database
+            db.add_message(session_id, 'assistant', response, tokens_used)
+
+            print(f"AI: {response}")
+
+            # Convert response to speech
+            online_tts(response)
+
+    finally:
+        # End session and close database
+        db.end_session(session_id)
+        db.close()
+        print(f"\nSession {session_id} ended. Database closed.")
 
 if __name__ == "__main__":
     main()

@@ -3,10 +3,11 @@ import gtts
 import speech_recognition as sr
 from playsound import playsound
 import pyaudio
-import pygame 
+import pygame
 import uuid
 import io
 from tempfile import NamedTemporaryFile
+from database import JarvisDatabase
 
 # Replace with your OpenAI API key
 openai.api_key = "your-API-Key"
@@ -25,7 +26,8 @@ def generate_response(prompt):
     )
 
     message = completions.choices[0].message["content"].strip()
-    return message
+    tokens_used = completions.usage.total_tokens if hasattr(completions, 'usage') else 0
+    return message, tokens_used
 
 import os
 
@@ -82,31 +84,52 @@ def recognize_speech_from_mic(recognizer, microphone, lang="tr"):
     except sr.RequestError as e:
         print(f"Google Ses Tanıma hizmetinden sonuç istenemedi; {e}")
 def main():
+    # Initialize database and create session for Turkish version
+    db = JarvisDatabase("jarvis_memory.db")
+    session_id = db.create_session(language='tr', interface_type='cli')
+
     recognizer = sr.Recognizer()
     microphone = sr.Microphone()
 
-    print("Welcome to the Voice-Enabled Chatbot")
-    history = []
+    print("Sesle Etkinleştirilen Sohbet Robotuna Hoş Geldiniz")
+    total_conversations = db.get_total_conversations()
+    if total_conversations > 0:
+        print(f"(Bellekten {total_conversations} önceki konuşma yüklendi)")
 
-    while True:
-        user_input = recognize_speech_from_mic(recognizer, microphone)
-        if user_input is None:
-            continue
+    try:
+        while True:
+            user_input = recognize_speech_from_mic(recognizer, microphone)
+            if user_input is None:
+                continue
 
-        print(f"You: {user_input}")
-        history.append(f"User: {user_input}")
+            print(f"Siz: {user_input}")
 
-        if user_input.lower() in ["quit", "exit", "bye"]:
-            break
+            # Save user message to database
+            db.add_message(session_id, 'user', user_input)
 
-        prompt = "\n".join(history) + "\nAI:"
-        response = generate_response(prompt)
-        history.append(f"AI: {response}")
+            if user_input.lower() in ["quit", "exit", "bye", "çıkış", "kapat"]:
+                break
 
-        print(f"AI: {response}")
+            # Get conversation history from database
+            history = db.get_recent_history(session_id, max_messages=20)
+            prompt = "\n".join(history) + "\nAI:"
 
-        # Convert response to speech
-        online_tts(response)
+            # Generate response
+            response, tokens_used = generate_response(prompt)
+
+            # Save AI response to database
+            db.add_message(session_id, 'assistant', response, tokens_used)
+
+            print(f"AI: {response}")
+
+            # Convert response to speech
+            online_tts(response)
+
+    finally:
+        # End session and close database
+        db.end_session(session_id)
+        db.close()
+        print(f"\nOturum {session_id} sonlandırıldı. Veritabanı kapatıldı.")
 
 if __name__ == "__main__":
     main()
