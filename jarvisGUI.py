@@ -8,24 +8,25 @@ import gtts
 import speech_recognition as sr
 from tkinter import Tk, Text, Button, END, Label
 from dotenv import load_dotenv
-import openai
+from openai import OpenAI
 
 # Load environment variables
 load_dotenv()
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
-# Initialize OpenAI API
+# Initialize OpenAI client
 if not OPENAI_API_KEY:
-    print("OpenAI API key not found. Please set it in your environment variables.")
+    print("OpenAI API key not found. Please set it in your .env file.")
     sys.exit(1)
-openai.api_key = OPENAI_API_KEY
+
+client = OpenAI(api_key=OPENAI_API_KEY)
 
 def generate_response(prompt):
     try:
-        response = openai.ChatCompletion.create(
+        response = client.chat.completions.create(
             model="gpt-3.5-turbo",
             messages=[
-                {"role": "system", "content": "You are JARVIS, an AI assistant."},
+                {"role": "system", "content": "You are JARVIS, Tony Stark's personal AI assistant from Iron-Man Movies. You will act like him with emotions and always call the user Sir."},
                 {"role": "user", "content": prompt},
             ],
             max_tokens=1000,
@@ -33,10 +34,10 @@ def generate_response(prompt):
             stop=None,
             temperature=0.7,
         )
-        return response.choices[0].message["content"].strip()
+        return response.choices[0].message.content.strip()
     except Exception as e:
         print(f"Error generating response: {e}")
-        return "I am experiencing difficulty processing your request at the moment."
+        return "I apologize, Sir. I am experiencing difficulty processing your request at the moment."
 
 def setup_tts():
     pygame.mixer.init()
@@ -45,12 +46,20 @@ def setup_tts():
 def text_to_speech(text, mixer):
     try:
         tts = gtts.gTTS(text, lang="en")
-        with tempfile.NamedTemporaryFile(delete=True, suffix='.mp3') as fp:
-            tts.save(fp.name)
-            mixer.music.load(fp.name)
-            mixer.music.play()
-            while mixer.music.get_busy():
-                pygame.time.Clock().tick(10)
+        with tempfile.NamedTemporaryFile(delete=False, suffix='.mp3') as fp:
+            temp_file = fp.name
+            tts.save(temp_file)
+
+        mixer.music.load(temp_file)
+        mixer.music.play()
+        while mixer.music.get_busy():
+            pygame.time.Clock().tick(10)
+
+        # Clean up the temporary file after playback
+        try:
+            os.remove(temp_file)
+        except:
+            pass
     except Exception as e:
         print(f"Error in text-to-speech: {e}")
 

@@ -23,12 +23,22 @@ git clone https://github.com/yourusername/Jarvis.git
 
 pip install -r requirements.txt
 
-### Add your OpenAI API key to the script:
+### Set up your OpenAI API key:
 
-openai.api_key = "your_api_key_here"
+Copy the `.env.example` file to `.env` and add your OpenAI API key:
+
+```bash
+cp .env.example .env
+```
+
+Then edit `.env` and replace `your_api_key_here` with your actual OpenAI API key from https://platform.openai.com/api-keys
 
 ### Run Your Code
-python main.py
+# For command-line interface:
+python jarviseng.py
+
+# For GUI interface:
+python jarvisGUI.py
 
 
 # How It Works

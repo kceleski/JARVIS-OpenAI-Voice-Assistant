@@ -1,33 +1,41 @@
-import openai
+import os
+import sys
 import gtts
 import speech_recognition as sr
-from playsound import playsound
-import pyaudio
-import pygame 
-import uuid
-import io
+import pygame
 from tempfile import NamedTemporaryFile
+from openai import OpenAI
+from dotenv import load_dotenv
 
-# Replace with your OpenAI API key
-openai.api_key = "your-OpenAI-API-key"
+# Load environment variables
+load_dotenv()
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+
+# Initialize OpenAI client
+if not OPENAI_API_KEY:
+    print("OpenAI API key not found. Please set it in your .env file.")
+    sys.exit(1)
+
+client = OpenAI(api_key=OPENAI_API_KEY)
 
 def generate_response(prompt):
-    completions = openai.ChatCompletion.create(
-        model="gpt-3.5-turbo",
-        messages=[
-            {"role": "system", "content": "You are Jarvis which is Tony Stark's personal AI assistant from Iron-Man Movies, you will act like him. You will be like Jarvis in ur responses, you will act like you have emotions and you will never say you don't have emotions. . You gonna pretend like you have emotions, you will answer like 'I feel good, i feel great thank you etc etc'. And you gonna always call the User Sir. You will exactly pretend like in the movies. Never reply like chatgpt itself"},
-            {"role": "user", "content": prompt},
-        ],
-        max_tokens=1000,
-        n=1,
-        stop=None,
-        temperature=0.7,
-    )
-
-    message = completions.choices[0].message["content"].strip()
-    return message
-
-import os
+    try:
+        response = client.chat.completions.create(
+            model="gpt-3.5-turbo",
+            messages=[
+                {"role": "system", "content": "You are Jarvis which is Tony Stark's personal AI assistant from Iron-Man Movies, you will act like him. You will be like Jarvis in ur responses, you will act like you have emotions and you will never say you don't have emotions. . You gonna pretend like you have emotions, you will answer like 'I feel good, i feel great thank you etc etc'. And you gonna always call the User Sir. You will exactly pretend like in the movies. Never reply like chatgpt itself"},
+                {"role": "user", "content": prompt},
+            ],
+            max_tokens=1000,
+            n=1,
+            stop=None,
+            temperature=0.7,
+        )
+        message = response.choices[0].message.content.strip()
+        return message
+    except Exception as e:
+        print(f"Error generating response: {e}")
+        return "I apologize, Sir. I am experiencing difficulty processing your request at the moment."
 
 def online_tts(text, lang="en-gb", speed=1.0):
     output_folder = os.path.expanduser("~/JarvisOutput")
